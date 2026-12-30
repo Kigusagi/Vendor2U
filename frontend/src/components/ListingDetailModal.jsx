@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   X,
   MapPin,
@@ -16,7 +16,9 @@ import {
   ChevronUp,
   Minus,
   Plus,
-  QrCode
+  QrCode,
+  Maximize2,
+  Minimize2
 } from 'lucide-react';
 import { api } from '../api';
 import { formatCountdown, formatDistance, formatRelativeTime } from '../i18n';
@@ -41,7 +43,20 @@ export default function ListingDetailModal({
   onToast,
   t
 }) {
-  const [peek, setPeek] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(
+    () => (typeof window !== 'undefined' ? window.innerWidth >= 1024 : true)
+  );
+  // Mobile draggable sheet state: 'peek' | 'half' | 'full'
+  const [mobileSnap, setMobileSnap] = useState('half');
+  const [dragHeightPx, setDragHeightPx] = useState(null);
+  const mobileDragRef = useRef({ active: false, startY: 0, startH: 0, startTime: 0, moved: false });
+  const sheetRef = useRef(null);
+
+  // Desktop resizable side-panel state
+  const [desktopWidth, setDesktopWidth] = useState(400);
+  const [desktopFull, setDesktopFull] = useState(false);
+  const [resizingDesktop, setResizingDesktop] = useState(false);
+
   const [activeAction, setActiveAction] = useState(null); // null | 'reserve' | 'report'
   const [quantities, setQuantities] = useState({});
   const [pickupSlot, setPickupSlot] = useState(PICKUP_SLOTS[0]);
@@ -51,14 +66,123 @@ export default function ListingDetailModal({
   const [showDuitNow, setShowDuitNow] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  // Sync breakpoint for accurate inline width/height styles
+  useEffect(() => {
+    const onResize = () => setIsDesktop(window.innerWidth >= 1024);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
   // Reset per-listing state when selected listing changes
   useEffect(() => {
-    setPeek(false);
+    setMobileSnap('half');
+    setDragHeightPx(null);
+    setDesktopFull(false);
     setActiveAction(null);
     setQuantities({});
     setNote('');
     setShowDuitNow(false);
   }, [listing?.id]);
+
+  // Desktop left-edge resize drag handler
+  useEffect(() => {
+    if (!resizingDesktop) return;
+    const prevCursor = document.body.style.cursor;
+    const prevSelect = document.body.style.userSelect;
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+
+    const onMove = (e) => {
+      const vw = window.innerWidth;
+      const nextW = vw - e.clientX;
+      if (nextW >= vw - 48) {
+        setDesktopFull(true);
+      } else {
+        setDesktopFull(false);
+        setDesktopWidth(Math.max(360, Math.min(vw, Math.round(nextW))));
+      }
+    };
+    const onUp = () => setResizingDesktop(false);
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    return () => {
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevSelect;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+  }, [resizingDesktop]);
+
+  // Mobile sheet drag handlers (pointer capture works smoothly on touch & mouse)
+  const handleMobileDragStart = (e) => {
+    if (isDesktop) return;
+    const rect = sheetRef.current?.getBoundingClientRect();
+    const startH = rect ? rect.height : Math.round(window.innerHeight * 0.58);
+    mobileDragRef.current = {
+      active: true,
+      startY: e.clientY,
+      startH,
+      startTime: performance.now(),
+      moved: false
+    };
+    setDragHeightPx(startH);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore if capture unsupported
+    }
+  };
+
+  const handleMobileDragMove = (e) => {
+    const drag = mobileDragRef.current;
+    if (!drag.active) return;
+    const dy = drag.startY - e.clientY; // positive when dragging up
+    if (Math.abs(dy) > 4) drag.moved = true;
+    const vh = window.innerHeight;
+    const nextH = Math.max(52, Math.min(Math.round(vh * 0.96), drag.startH + dy));
+    setDragHeightPx(nextH);
+  };
+
+  const handleMobileDragEnd = (e) => {
+    const drag = mobileDragRef.current;
+    if (!drag.active) return;
+    drag.active = false;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+
+    if (!drag.moved) {
+      setDragHeightPx(null);
+      setMobileSnap((prev) => (prev === 'peek' ? 'half' : prev === 'half' ? 'full' : 'half'));
+      return;
+    }
+
+    const vh = window.innerHeight;
+    const finalH = dragHeightPx ?? drag.startH;
+    const elapsed = Math.max(1, performance.now() - drag.startTime);
+    const vy = (drag.startY - e.clientY) / elapsed; // px/ms upward
+
+    setDragHeightPx(null);
+
+    if (finalH < 58 || (vy < -0.65 && finalH < vh * 0.42)) {
+      onClose();
+      return;
+    }
+    if (vy > 0.55 || finalH >= vh * 0.76) {
+      setMobileSnap('full');
+      return;
+    }
+    if (vy < -0.55 || finalH < vh * 0.34) {
+      setMobileSnap('peek');
+      return;
+    }
+    setMobileSnap('half');
+  };
 
   // Escape to close (FR-MAP-07)
   useEffect(() => {
@@ -169,10 +293,26 @@ export default function ListingDetailModal({
     }
   };
 
+  const isExpandedWide = isDesktop && (desktopFull || desktopWidth >= 720);
+  const mobileHeightStyle =
+    dragHeightPx !== null
+      ? { height: `${dragHeightPx}px` }
+      : {
+          height:
+            mobileSnap === 'peek'
+              ? '72px'
+              : mobileSnap === 'full'
+                ? '94dvh'
+                : '58dvh'
+        };
+  const asideStyle = isDesktop
+    ? { width: desktopFull ? '100vw' : `${desktopWidth}px` }
+    : mobileHeightStyle;
+
   return (
     <div className="pointer-events-none fixed inset-0 z-[700] flex items-end justify-center lg:items-stretch lg:justify-end lg:pt-[60px]">
       {/* Mobile tap-outside-to-close backdrop when expanded */}
-      {!peek && (
+      {mobileSnap !== 'peek' && (
         <div
           onClick={onClose}
           aria-hidden="true"
@@ -180,25 +320,70 @@ export default function ListingDetailModal({
         />
       )}
 
-      {/* Docked Sheet (Mobile bottom <=55vh, Desktop right 400px, NO backdrop blur) */}
+      {/* Docked / Resizable / Draggable Sheet */}
       <aside
+        ref={sheetRef}
         role="dialog"
         aria-label={listing.title}
-        className={`relative z-10 pointer-events-auto flex w-full flex-col border-t border-slate-200 bg-white shadow-2xl transition-all duration-200 lg:w-[400px] lg:border-l lg:border-t-0 ${
-          peek ? 'max-h-[76px] overflow-hidden rounded-t-3xl lg:max-h-none' : 'max-h-[55vh] rounded-t-3xl lg:max-h-none lg:rounded-none'
-        }`}
+        style={asideStyle}
+        className={`relative z-10 pointer-events-auto flex w-full flex-col border-t border-slate-200 bg-white shadow-2xl lg:border-l lg:border-t-0 ${
+          mobileSnap === 'full' ? 'rounded-t-2xl lg:rounded-none' : 'rounded-t-3xl lg:rounded-none'
+        } ${
+          dragHeightPx !== null || resizingDesktop
+            ? 'transition-none'
+            : 'transition-[height,width] duration-200'
+        } ${mobileSnap === 'peek' ? 'overflow-hidden lg:overflow-visible' : ''}`}
       >
-        {/* Mobile Drag Handle & Peek Bar */}
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-4 py-2.5 lg:hidden">
-          <button
-            type="button"
-            onClick={() => setPeek((p) => !p)}
-            className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden text-left"
-            aria-label={peek ? 'Expand stall menu' : 'Collapse stall menu'}
+        {/* Desktop left-edge resize handle (drag to resize up to full screen; double-click resets to 400px) */}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Drag to resize listing panel"
+          title="Drag to resize (double-click to reset)"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            setResizingDesktop(true);
+          }}
+          onDoubleClick={() => {
+            setDesktopFull(false);
+            setDesktopWidth(400);
+          }}
+          className="group absolute -left-1.5 bottom-0 top-0 z-20 hidden w-3 cursor-col-resize touch-none select-none items-center justify-center lg:flex"
+        >
+          <span
+            className={`h-14 w-1 rounded-full transition ${
+              resizingDesktop ? 'bg-lagoon-600' : 'bg-slate-300/80 group-hover:bg-lagoon-600'
+            }`}
+          />
+        </div>
+
+        {/* Mobile Drag Handle & Header Bar (drag up for full screen, drag down to shrink or close) */}
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-3 py-2.5 lg:hidden">
+          <div
+            onPointerDown={handleMobileDragStart}
+            onPointerMove={handleMobileDragMove}
+            onPointerUp={handleMobileDragEnd}
+            onPointerCancel={handleMobileDragEnd}
+            role="button"
+            tabIndex={0}
+            aria-label="Drag up to expand or down to shrink stall sheet"
+            className="flex min-w-0 flex-1 cursor-grab touch-none select-none items-center gap-2 overflow-hidden py-1 text-left active:cursor-grabbing"
           >
             <span className="h-1.5 w-8 shrink-0 rounded-full bg-slate-300" />
             <span className="truncate text-xs font-extrabold text-ink">{listing.title}</span>
-            {peek ? <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" /> : <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />}
+            {mobileSnap === 'peek' ? (
+              <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" />
+            ) : (
+              <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setMobileSnap((prev) => (prev === 'full' ? 'half' : 'full'))}
+            aria-label={mobileSnap === 'full' ? 'Restore half height' : 'Expand full screen'}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200"
+          >
+            {mobileSnap === 'full' ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
           </button>
           <button
             type="button"
@@ -213,20 +398,36 @@ export default function ListingDetailModal({
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto overflow-x-hidden">
           {/* Header Image */}
-          <div className="relative h-36 w-full bg-slate-100 sm:h-40">
+          <div className={`relative w-full bg-slate-100 ${isExpandedWide ? 'h-56' : 'h-36 sm:h-40'}`}>
             <img src={listing.imageUrl} alt={listing.title} className="h-full w-full object-cover" />
             <div className="absolute inset-0 bg-gradient-to-t from-ink/75 via-transparent to-transparent" />
 
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close stall menu"
-              className="absolute right-3 top-3 hidden rounded-full bg-white/95 p-1.5 text-ink shadow-md hover:bg-white lg:block"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <div className="absolute right-3 top-3 hidden items-center gap-1.5 lg:flex">
+              <button
+                type="button"
+                onClick={() => setDesktopFull((v) => !v)}
+                aria-label={desktopFull ? 'Restore side panel' : 'Expand full screen'}
+                title={desktopFull ? 'Restore side panel' : 'Expand full screen'}
+                className="rounded-full bg-white/95 p-1.5 text-ink shadow-md hover:bg-white"
+              >
+                {desktopFull ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close stall menu"
+                title="Close"
+                className="rounded-full bg-white/95 p-1.5 text-ink shadow-md hover:bg-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
 
-            <div className="absolute bottom-2.5 left-4 right-4 flex items-end justify-between gap-2 text-white">
+            <div
+              className={`absolute bottom-2.5 left-4 right-4 flex items-end justify-between gap-2 text-white ${
+                isExpandedWide ? 'mx-auto max-w-3xl' : ''
+              }`}
+            >
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide">
@@ -238,7 +439,9 @@ export default function ListingDetailModal({
                     </span>
                   )}
                 </div>
-                <h2 className="mt-1 truncate text-base font-extrabold leading-tight">{listing.title}</h2>
+                <h2 className={`mt-1 truncate font-extrabold leading-tight ${isExpandedWide ? 'text-xl' : 'text-base'}`}>
+                  {listing.title}
+                </h2>
               </div>
               <div className="shrink-0 rounded-lg bg-white/95 px-2.5 py-1 font-mono text-xs font-extrabold text-ink shadow">
                 {listing.priceLabel}
@@ -246,7 +449,11 @@ export default function ListingDetailModal({
             </div>
           </div>
 
-          <div className="space-y-3.5 px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] pt-4">
+          <div
+            className={`space-y-3.5 px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] pt-4 ${
+              isExpandedWide ? 'mx-auto w-full max-w-3xl' : ''
+            }`}
+          >
             {/* Stock & Freshness Banner */}
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/80 p-2.5">
               <div className="flex items-center gap-2">
