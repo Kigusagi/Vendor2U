@@ -171,23 +171,32 @@ export default function ListingDetailModal({
 
   return (
     <div className="pointer-events-none fixed inset-0 z-[700] flex items-end justify-center lg:items-stretch lg:justify-end lg:pt-[60px]">
+      {/* Mobile tap-outside-to-close backdrop when expanded */}
+      {!peek && (
+        <div
+          onClick={onClose}
+          aria-hidden="true"
+          className="pointer-events-auto fixed inset-0 bg-ink/20 lg:hidden"
+        />
+      )}
+
       {/* Docked Sheet (Mobile bottom <=55vh, Desktop right 400px, NO backdrop blur) */}
       <aside
         role="dialog"
         aria-label={listing.title}
-        className={`pointer-events-auto flex w-full flex-col border-t border-slate-200 bg-white shadow-2xl transition-all duration-200 lg:w-[400px] lg:border-l lg:border-t-0 ${
+        className={`relative z-10 pointer-events-auto flex w-full flex-col border-t border-slate-200 bg-white shadow-2xl transition-all duration-200 lg:w-[400px] lg:border-l lg:border-t-0 ${
           peek ? 'max-h-[76px] overflow-hidden rounded-t-3xl lg:max-h-none' : 'max-h-[55vh] rounded-t-3xl lg:max-h-none lg:rounded-none'
         }`}
       >
         {/* Mobile Drag Handle & Peek Bar */}
-        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2.5 lg:hidden">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-4 py-2.5 lg:hidden">
           <button
             type="button"
             onClick={() => setPeek((p) => !p)}
-            className="flex flex-1 items-center gap-2 text-left"
+            className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden text-left"
             aria-label={peek ? 'Expand stall menu' : 'Collapse stall menu'}
           >
-            <span className="h-1.5 w-8 rounded-full bg-slate-300" />
+            <span className="h-1.5 w-8 shrink-0 rounded-full bg-slate-300" />
             <span className="truncate text-xs font-extrabold text-ink">{listing.title}</span>
             {peek ? <ChevronUp className="h-4 w-4 shrink-0 text-slate-500" /> : <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />}
           </button>
@@ -195,7 +204,7 @@ export default function ListingDetailModal({
             type="button"
             onClick={onClose}
             aria-label="Close stall menu"
-            className="ml-2 rounded-full p-1 text-slate-500 hover:bg-slate-100"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-ink hover:bg-slate-200"
           >
             <X className="h-4 w-4" />
           </button>
