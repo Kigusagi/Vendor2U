@@ -79,9 +79,11 @@ export default function AuthModal({ isOpen, onClose, onSuccess, onToast }) {
         </button>
 
         <div className="flex items-center gap-2">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-lagoon-600 font-extrabold text-white">
-            V2U
-          </div>
+          <img
+            src="/dango-mascot.png"
+            alt="Vendor2U Dango Mascot"
+            className="h-10 w-10 rounded-xl bg-amber-50/60 p-1 object-contain ring-1 ring-slate-200/80"
+          />
           <div>
             <h2 className="text-lg font-extrabold text-ink">Vendor2U Account</h2>
             <p className="text-xs text-slate-500">UMS Campus Pilot · No SSM required for student sellers</p>

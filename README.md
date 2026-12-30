@@ -1,4 +1,4 @@
-# Vendor2U (V2U) — UMS Campus Marketplace Prototype
+# Vendor2U (V2U) - UMS Campus Marketplace Prototype
 
 Location-based campus marketplace prototype for **Universiti Malaysia Sabah (UMS), Kota Kinabalu**, built from [`sourcedoc/srs/Vendor2U_SRS.md`](./sourcedoc/srs/Vendor2U_SRS.md) (v1.0), [`sourcedoc/srs/Vendor2U_SRS_Update_v1.1.md`](./sourcedoc/srs/Vendor2U_SRS_Update_v1.1.md) (v1.1) and [`sourcedoc/srs/Vendor2U_SRS_Update_v1.2.md`](./sourcedoc/srs/Vendor2U_SRS_Update_v1.2.md) (v1.2).
 
@@ -16,11 +16,11 @@ Location-based campus marketplace prototype for **Universiti Malaysia Sabah (UMS
    ```
 
 3. **Run the app locally (2 terminals)**
-   - **Terminal 1 — Backend API (`http://localhost:4000`):**
+   - **Terminal 1 - Backend API (`http://localhost:4000`):**
      ```bash
      npm run start:backend
      ```
-   - **Terminal 2 — Frontend Web App (`http://localhost:5173`):**
+   - **Terminal 2 - Frontend Web App (`http://localhost:5173`):**
      ```bash
      npm run dev:frontend
      ```

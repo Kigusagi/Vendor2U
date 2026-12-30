@@ -323,6 +323,9 @@ function optionalAuth(req, _res, next) {
   next();
 }
 
+// Pitch-safe demo mode (perpetual freshness for seeded stalls during pitch week)
+const PITCH_DEMO_MODE = process.env.PITCH_DEMO_MODE !== 'false';
+
 // Lazy suspension & stale evaluation + expiry worker (CON-TECH-02, FR-MOD-08, NFR-REL-06)
 function runExpiryWorker() {
   const now = Date.now();
@@ -352,6 +355,31 @@ function runExpiryWorker() {
       listing.moderation.suspendedUntil = null;
       listing.moderation.updatedAt = new Date().toISOString();
       changed = true;
+    }
+
+    // Perpetual freshness guard for pitch-demo seeded listings
+    if (PITCH_DEMO_MODE && listing.isSeededDemo) {
+      if (listing.status === 'Expired') {
+        listing.status = 'Active';
+        changed = true;
+      }
+      if (listing.mode === 'live' && listing.expiresAt && new Date(listing.expiresAt).getTime() - now <= 45 * 60 * 1000) {
+        listing.expiresAt = new Date(now + 3.2 * 60 * 60 * 1000).toISOString();
+        listing.expiryWarned = false;
+        changed = true;
+      }
+      if (listing.boostedUntil && new Date(listing.boostedUntil).getTime() - now <= 30 * 60 * 1000) {
+        listing.boostedUntil = new Date(now + 2 * 60 * 60 * 1000).toISOString();
+        changed = true;
+      }
+      if (listing.demoStale) {
+        const msAge = now - new Date(listing.lastUpdatedAt).getTime();
+        if (msAge < 48 * 60 * 1000 && !listing.demoStaleClearedByUser) {
+          listing.lastUpdatedAt = new Date(now - 52 * 60 * 1000).toISOString();
+          listing.moderation.flagged = true;
+          changed = true;
+        }
+      }
     }
 
     if (listing.status === 'Active' || listing.status === 'Reserved') {
@@ -640,7 +668,7 @@ app.post('/api/auth/reset-password', (req, res) => {
   res.json({ ok: true, message: 'Password updated successfully.' });
 });
 
-// Activity Log (SWI-05, FR-ACT-04) — strictly scoped to caller
+// Activity Log (SWI-05, FR-ACT-04) - strictly scoped to caller
 app.get('/api/activities', authMiddleware, (req, res) => {
   const activities = db.activities
     .filter((a) => a.actorId === req.user.id)
@@ -1173,6 +1201,7 @@ app.patch('/api/listings/:id/stock', authMiddleware, (req, res) => {
     listing.stockStatus = stockStatus;
   }
   listing.lastUpdatedAt = new Date().toISOString();
+  if (listing.demoStale) listing.demoStaleClearedByUser = true;
   if (listing.moderation) listing.moderation.flagged = false;
 
   for (const followerId of listing.followers || []) {
@@ -1315,6 +1344,9 @@ app.post('/api/listings/:id/boost', authMiddleware, (req, res) => {
   }
   if (listing.moderation?.state === 'Suspended') {
     return res.status(403).json({ error: 'Cannot boost a suspended listing.' });
+  }
+  if (listing.mode !== 'live') {
+    return res.status(400).json({ error: 'Peak-Hour Boost is only available for Live Market stalls. Passive listings are always free.' });
   }
   const { tier } = req.body;
   const hours = tier === 'rm2' ? 3 : 1;
@@ -2007,6 +2039,30 @@ app.post('/api/demo/reset', (_req, res) => {
   db = ensureStoreShape(createInitialData());
   saveStore();
   res.json({ ok: true });
+});
+
+// Toggle Peak-Boost on a Live stall for Pitch DevTools before/after demo
+app.post('/api/demo/toggle-boost', (req, res) => {
+  if (!PITCH_DEMO_MODE) {
+    return res.status(403).json({ error: 'Pitch demo mode disabled.' });
+  }
+  const listingId = req.body?.listingId || 'lst-1';
+  const listing = db.listings.find((l) => l.id === listingId);
+  if (!listing) return res.status(404).json({ error: 'Listing not found.' });
+  if (listing.mode !== 'live') {
+    return res.status(400).json({ error: 'Peak-Hour Boost is only available for Live Market stalls.' });
+  }
+  const now = Date.now();
+  const isCurrentlyBoosted = Boolean(listing.boostedUntil && new Date(listing.boostedUntil).getTime() > now);
+  if (isCurrentlyBoosted) {
+    listing.boostedUntil = null;
+    listing.boostTier = null;
+  } else {
+    listing.boostedUntil = new Date(now + 3 * 60 * 60 * 1000).toISOString();
+    listing.boostTier = 'RM 2 Peak (3h)';
+  }
+  saveStore();
+  res.json({ listing: enrichListing(listing) });
 });
 
 if (!process.env.VERCEL) {

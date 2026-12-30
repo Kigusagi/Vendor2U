@@ -15,7 +15,8 @@ export default function CampusMap({
   onClearSelection,
   onRequestGps,
   gpsStatus,
-  stallsHereLabel
+  stallsHereLabel,
+  mapCommand
 }) {
   const mapWrapperRef = useRef(null);
   const mapContainerRef = useRef(null);
@@ -118,6 +119,44 @@ export default function CampusMap({
       map.flyTo(targetLatLng, targetZoom, { duration: 0.55 });
     }
   }, [selectedListingId]);
+
+  // Programmatic map quick-jump command (used by hidden Pitch DevTools)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapCommand) return;
+    if (mapCommand.type === 'focus-anjung') {
+      map.invalidateSize({ animate: false });
+      const center = [6.0372, 116.1173];
+      const openStack = () => {
+        const currentGroups = buildPinStackGroups(
+          listingsRef.current,
+          (latLng) => map.latLngToContainerPoint(latLng),
+          PIN_PROXIMITY_PX
+        );
+        const targetGroup = currentGroups.find(
+          (g) => g.members.some((m) => m.id === 'lst-1') || g.members.some((m) => m.landmarkId === 'anjung')
+        );
+        if (targetGroup && targetGroup.size >= 2) {
+          const rect = mapWrapperRef.current?.getBoundingClientRect() || null;
+          setOverlapState({
+            overlaps: targetGroup.members,
+            anchorPoint: map.latLngToContainerPoint([targetGroup.primary.lat, targetGroup.primary.lng]),
+            mapRect: rect
+          });
+        } else if (targetGroup?.primary) {
+          onSelectListing(targetGroup.primary);
+        }
+      };
+
+      const cur = map.getCenter();
+      if (map.getZoom() === 17 && Math.abs(cur.lat - center[0]) < 0.0002 && Math.abs(cur.lng - center[1]) < 0.0002) {
+        openStack();
+      } else {
+        map.once('moveend', openStack);
+        map.flyTo(center, 17, { duration: 0.45 });
+      }
+    }
+  }, [mapCommand, onSelectListing]);
 
   // Shrink / update open overlap selector if listings refresh (FR-PIN-16)
   useEffect(() => {

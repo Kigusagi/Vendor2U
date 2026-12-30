@@ -15,7 +15,8 @@ import {
   ChevronDown,
   ChevronUp,
   Minus,
-  Plus
+  Plus,
+  QrCode
 } from 'lucide-react';
 import { api } from '../api';
 import { formatCountdown, formatDistance, formatRelativeTime } from '../i18n';
@@ -47,6 +48,7 @@ export default function ListingDetailModal({
   const [note, setNote] = useState('');
   const [reportReason, setReportReason] = useState('Stock status is inaccurate / already sold out');
   const [reportDetails, setReportDetails] = useState('');
+  const [showDuitNow, setShowDuitNow] = useState(false);
   const [busy, setBusy] = useState(false);
 
   // Reset per-listing state when selected listing changes
@@ -55,6 +57,7 @@ export default function ListingDetailModal({
     setActiveAction(null);
     setQuantities({});
     setNote('');
+    setShowDuitNow(false);
   }, [listing?.id]);
 
   // Escape to close (FR-MAP-07)
@@ -389,6 +392,82 @@ export default function ListingDetailModal({
                   <Phone className="h-3 w-3" /> Call
                 </a>
               </div>
+            </div>
+
+            {/* Static DuitNow QR Card (v1.3 Preview) */}
+            <div className="overflow-hidden rounded-xl border border-pink-200/80 bg-pink-50/40">
+              <button
+                type="button"
+                onClick={() => setShowDuitNow((v) => !v)}
+                className="flex w-full items-center justify-between px-3 py-2.5 text-left transition hover:bg-pink-50"
+              >
+                <div className="flex items-center gap-2">
+                  <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#E6005C] text-white shadow-sm">
+                    <QrCode className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-extrabold text-ink">Pay at Stall · DuitNow QR</span>
+                      <span className="rounded-full bg-[#E6005C]/10 px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wide text-[#B8004A]">
+                        v1.3 Preview
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-slate-500">0% platform fee · Direct cashless pickup</div>
+                  </div>
+                </div>
+                {showDuitNow ? (
+                  <ChevronUp className="h-4 w-4 shrink-0 text-slate-400" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
+                )}
+              </button>
+
+              {showDuitNow && (
+                <div className="border-t border-pink-200/70 bg-white px-3 py-3 text-center">
+                  <div className="mx-auto inline-flex flex-col items-center rounded-2xl border-2 border-[#E6005C] bg-white p-3 shadow-sm">
+                    <span className="mb-1.5 rounded-full bg-[#E6005C] px-2.5 py-0.5 text-[10px] font-extrabold tracking-wide text-white">
+                      DuitNow QR
+                    </span>
+                    <svg
+                      viewBox="0 0 120 120"
+                      className="h-28 w-28"
+                      role="img"
+                      aria-label={`Static DuitNow QR preview for ${listing.sellerName}`}
+                    >
+                      <rect width="120" height="120" fill="#FFFFFF" />
+                      {/* Corner finder patterns */}
+                      <rect x="6" y="6" width="30" height="30" rx="4" fill="#0F241E" />
+                      <rect x="11" y="11" width="20" height="20" rx="2" fill="#FFFFFF" />
+                      <rect x="16" y="16" width="10" height="10" rx="1" fill="#E6005C" />
+                      <rect x="84" y="6" width="30" height="30" rx="4" fill="#0F241E" />
+                      <rect x="89" y="11" width="20" height="20" rx="2" fill="#FFFFFF" />
+                      <rect x="94" y="16" width="10" height="10" rx="1" fill="#E6005C" />
+                      <rect x="6" y="84" width="30" height="30" rx="4" fill="#0F241E" />
+                      <rect x="11" y="89" width="20" height="20" rx="2" fill="#FFFFFF" />
+                      <rect x="16" y="94" width="10" height="10" rx="1" fill="#E6005C" />
+                      {/* Deterministic decorative data modules */}
+                      <g fill="#0F241E">
+                        <rect x="44" y="8" width="6" height="6" /><rect x="56" y="8" width="6" height="6" /><rect x="68" y="8" width="6" height="6" />
+                        <rect x="44" y="20" width="6" height="6" /><rect x="56" y="20" width="12" height="6" />
+                        <rect x="44" y="32" width="12" height="6" /><rect x="68" y="32" width="6" height="6" />
+                        <rect x="8" y="44" width="6" height="6" /><rect x="20" y="44" width="12" height="6" /><rect x="44" y="44" width="6" height="6" /><rect x="74" y="44" width="6" height="6" /><rect x="86" y="44" width="12" height="6" /><rect x="106" y="44" width="6" height="6" />
+                        <rect x="14" y="56" width="6" height="6" /><rect x="30" y="56" width="6" height="6" /><rect x="44" y="56" width="6" height="12" /><rect x="74" y="56" width="12" height="6" /><rect x="98" y="56" width="6" height="6" />
+                        <rect x="8" y="68" width="12" height="6" /><rect x="26" y="68" width="6" height="6" /><rect x="62" y="68" width="12" height="6" /><rect x="86" y="68" width="6" height="6" /><rect x="104" y="68" width="8" height="6" />
+                        <rect x="44" y="84" width="6" height="12" /><rect x="56" y="84" width="12" height="6" /><rect x="80" y="84" width="6" height="6" /><rect x="94" y="84" width="12" height="6" />
+                        <rect x="56" y="96" width="6" height="6" /><rect x="68" y="96" width="12" height="6" /><rect x="94" y="96" width="6" height="12" />
+                        <rect x="44" y="106" width="12" height="6" /><rect x="62" y="106" width="6" height="6" /><rect x="80" y="106" width="12" height="6" /><rect x="106" y="106" width="6" height="6" />
+                      </g>
+                      <circle cx="60" cy="60" r="10" fill="#E6005C" />
+                      <text x="60" y="63.5" textAnchor="middle" fill="#FFFFFF" fontSize="8" fontWeight="800" fontFamily="sans-serif">MY</text>
+                    </svg>
+                    <div className="mt-1.5 text-[11px] font-bold text-ink">{listing.sellerName}</div>
+                    <div className="font-mono text-[10px] text-slate-500">Demo Preview · Do Not Transfer</div>
+                  </div>
+                  <p className="mt-2 text-[10px] text-slate-500">
+                    Static QR display requested by tester S-03 (Hakim) - 0% platform commission, pay directly at campus pickup.
+                  </p>
+                </div>
+              )}
             </div>
 
             {/* Primary Actions: Reserve + In-App Chat Direct Enquiry */}

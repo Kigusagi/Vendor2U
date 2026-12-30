@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { api, getToken, setToken } from './api';
 import { translations } from './i18n';
+import { ENABLE_PITCH_DEVTOOLS } from './config';
 import CampusMap from './components/CampusMap';
 import ListingCard from './components/ListingCard';
 import ListingDetailModal from './components/ListingDetailModal';
@@ -23,6 +24,7 @@ import AdminConsole from './components/AdminConsole';
 import MyActivityView from './components/MyActivityView';
 import InboxView from './components/InboxView';
 import AuthModal from './components/AuthModal';
+import PitchDevTools from './components/PitchDevTools';
 
 const CATEGORIES = ['all', 'Food Stall', 'Pop-up Booth', 'Store', 'Individual Seller', 'Second-hand', 'Handmade'];
 
@@ -70,10 +72,47 @@ export default function App() {
   const mapSectionRef = useRef(null);
   const [toast, setToast] = useState(null);
 
+  // Pitch DevTools state (hidden from judges; toggled via Ctrl+Shift+D or 5x tap on Dango logo)
+  const [devToolsOpen, setDevToolsOpen] = useState(false);
+  const [devToolsBusy, setDevToolsBusy] = useState(false);
+  const [mobilePreview, setMobilePreview] = useState(false);
+  const [mapCommand, setMapCommand] = useState(null);
+  const [sellerExternalAction, setSellerExternalAction] = useState(null);
+  const logoTapsRef = useRef({ count: 0, timer: null });
+
   const showToast = useCallback((message, type = 'success') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3500);
   }, []);
+
+  // Keyboard shortcut: Ctrl + Shift + D to toggle hidden Pitch DevTools
+  useEffect(() => {
+    if (!ENABLE_PITCH_DEVTOOLS) return;
+    const onKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        setDevToolsOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const handleLogoTap = () => {
+    setActiveTab('discover');
+    if (!ENABLE_PITCH_DEVTOOLS) return;
+    const state = logoTapsRef.current;
+    state.count += 1;
+    if (state.timer) clearTimeout(state.timer);
+    if (state.count >= 5) {
+      state.count = 0;
+      setDevToolsOpen((open) => !open);
+    } else {
+      state.timer = setTimeout(() => {
+        state.count = 0;
+      }, 2000);
+    }
+  };
 
   // Load landmarks & restore session
   useEffect(() => {
@@ -277,7 +316,7 @@ export default function App() {
       },
       () => {
         setGpsStatus('denied');
-        showToast('Location permission denied — using UMS Campus center.', 'error');
+        showToast('Location permission denied - using UMS Campus center.', 'error');
       },
       { timeout: 6000 }
     );
@@ -296,21 +335,150 @@ export default function App() {
     showToast('Signed out.');
   };
 
+  const resetAllFilters = useCallback(() => {
+    setSearchQ('');
+    setDebouncedQ('');
+    setModeFilter('all');
+    setCategoryFilter('all');
+    setRadiusMeters(0);
+  }, []);
+
+  const handleQuickDemoSeller = useCallback(async () => {
+    setDevToolsBusy(true);
+    try {
+      const res = await api.demoLogin('u-seller-hamizan');
+      setToken(res.token);
+      setUser(res.user);
+      showToast(`Signed in as ${res.user.name} (Seller)`);
+      return res.user;
+    } catch (err) {
+      showToast(err.message, 'error');
+      return null;
+    } finally {
+      setDevToolsBusy(false);
+    }
+  }, [showToast]);
+
+  const handleSwitchRole = useCallback(
+    async (role) => {
+      setDevToolsBusy(true);
+      try {
+        if (role === 'guest') {
+          try {
+            await api.logout();
+          } catch {
+            // ignore
+          }
+          setToken(null);
+          setUser(null);
+          setActiveChatId(null);
+          setMobileChatDrawerOpen(false);
+          if (activeTab === 'admin') setActiveTab('discover');
+          showToast('Switched to Guest Buyer view');
+        } else {
+          const userId = role === 'mod' ? 'u-admin-1' : 'u-seller-hamizan';
+          const res = await api.demoLogin(userId);
+          setToken(res.token);
+          setUser(res.user);
+          if (role === 'mod') setActiveTab('admin');
+          showToast(`Switched to ${res.user.name} (${res.user.role})`);
+        }
+        await fetchListings();
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        setDevToolsBusy(false);
+      }
+    },
+    [activeTab, fetchListings, showToast]
+  );
+
+  const handleResetDemo = useCallback(async () => {
+    setDevToolsBusy(true);
+    try {
+      await api.resetDemo();
+      resetAllFilters();
+      setSelectedListingId(null);
+      await fetchListings();
+      await fetchUserActivity();
+      showToast('Demo state reset - all stalls & timestamps restored!');
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setDevToolsBusy(false);
+    }
+  }, [fetchListings, fetchUserActivity, resetAllFilters, showToast]);
+
+  const handleToggleHamizanBoost = useCallback(async () => {
+    setDevToolsBusy(true);
+    try {
+      const res = await api.toggleDemoBoost('lst-1');
+      handleListingMutated(res.listing);
+      showToast(res.listing?.isBoosted ? 'Hamizan Boost ON (RM 2 Peak)' : 'Hamizan Boost OFF');
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      setDevToolsBusy(false);
+    }
+  }, [handleListingMutated, showToast]);
+
+  const handleJumpAnjung = useCallback(() => {
+    resetAllFilters();
+    setSelectedListingId(null);
+    setActiveTab('discover');
+    setTimeout(() => {
+      setMapCommand({ type: 'focus-anjung', ts: Date.now() });
+    }, 80);
+  }, [resetAllFilters]);
+
+  const handleJumpStale = useCallback(() => {
+    resetAllFilters();
+    setActiveTab('discover');
+    setTimeout(() => {
+      setSelectedListingId('lst-3');
+    }, 80);
+  }, [resetAllFilters]);
+
+  const handleJumpBoost = useCallback(async () => {
+    if (!user || user.role === 'buyer') {
+      await handleQuickDemoSeller();
+    }
+    setActiveTab('seller');
+    setSellerExternalAction({ type: 'open-boost', listingId: 'lst-1', ts: Date.now() });
+  }, [user, handleQuickDemoSeller]);
+
+  const handleJumpGoLive = useCallback(async () => {
+    if (!user || user.role === 'buyer') {
+      await handleQuickDemoSeller();
+    }
+    setActiveTab('seller');
+    setSellerExternalAction({ type: 'open-go-live', ts: Date.now() });
+  }, [user, handleQuickDemoSeller]);
+
   const selectedListing = listings.find((l) => l.id === selectedListingId) || null;
+  const hamizanBoosted = Boolean(
+    (listings.find((l) => l.id === 'lst-1') || sellerListings.find((l) => l.id === 'lst-1'))?.isBoosted
+  );
   const unreadNotifCount = notifications.filter((n) => !n.read).length;
   const unreadChatCount = chats.reduce((sum, c) => sum + (c.unreadCount || 0), 0);
   const isMod = user?.role === 'mod';
 
-  return (
+  const shellContent = (
     <div className="min-h-screen w-full overflow-x-hidden bg-canvas text-ink flex flex-col">
       {/* Top Navbar */}
       <header className="sticky top-0 z-[500] border-b border-slate-200/80 bg-white/95 backdrop-blur">
         <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-3 px-4 py-2.5">
-          {/* Brand */}
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-lagoon-600 font-extrabold text-white shadow-sm">
-              V2U
-            </div>
+          {/* Brand (official Dango mascot icon - 5 quick taps toggles hidden Pitch DevTools) */}
+          <button
+            type="button"
+            onClick={handleLogoTap}
+            className="flex items-center gap-2.5 text-left"
+          >
+            <img
+              src="/dango-mascot.png"
+              alt="Vendor2U Dango Mascot"
+              className="h-9 w-9 shrink-0 rounded-xl bg-amber-50/70 p-0.5 object-contain shadow-sm ring-1 ring-slate-200/80"
+            />
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-base font-extrabold tracking-tight text-ink">Vendor2U</span>
@@ -320,7 +488,7 @@ export default function App() {
               </div>
               <p className="hidden text-[11px] text-slate-500 sm:block">{t.appTagline}</p>
             </div>
-          </div>
+          </button>
 
           {/* Desktop Navigation */}
           <nav className="hidden items-center gap-1 rounded-full bg-slate-100 p-1 md:flex">
@@ -451,7 +619,7 @@ export default function App() {
                 />
               </div>
 
-              <div className="flex w-full flex-wrap items-center gap-1.5 lg:w-auto">
+              <div className="flex w-full items-center gap-1.5 overflow-x-auto pb-0.5 lg:w-auto lg:overflow-visible lg:pb-0">
                 {[
                   { id: 'all', label: t.allModes, icon: null },
                   { id: 'live', label: t.liveMarket, icon: Radio },
@@ -463,14 +631,14 @@ export default function App() {
                       key={m.id}
                       type="button"
                       onClick={() => setModeFilter(m.id)}
-                      className={`inline-flex min-w-0 flex-1 items-center justify-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold transition lg:flex-initial lg:justify-start lg:px-3 ${
+                      className={`inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-bold transition ${
                         modeFilter === m.id
                           ? 'bg-ink text-white shadow-sm'
                           : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                       }`}
                     >
                       {Icon && <Icon className="h-3.5 w-3.5 shrink-0" />}
-                      <span className="truncate">{m.label}</span>
+                      <span>{m.label}</span>
                     </button>
                   );
                 })}
@@ -520,11 +688,11 @@ export default function App() {
               </div>
             </div>
 
-            {/* Split Map + Feed */}
-            <div className="grid gap-4 lg:grid-cols-12">
+            {/* Split Map + Independently Scrollable Feed (desktop locked height; natural scroll on mobile) */}
+            <div className="grid gap-4 lg:h-[calc(100vh-11rem)] lg:grid-cols-12 lg:overflow-hidden">
               <div
                 ref={mapSectionRef}
-                className="h-[340px] min-w-0 lg:sticky lg:top-20 lg:col-span-7 lg:h-[calc(100vh-11rem)]"
+                className="h-[340px] min-w-0 lg:col-span-7 lg:h-full"
               >
                 <CampusMap
                   listings={listings}
@@ -536,47 +704,50 @@ export default function App() {
                   onRequestGps={handleRequestGps}
                   gpsStatus={gpsStatus}
                   stallsHereLabel={t.stallsHere}
+                  mapCommand={mapCommand}
                 />
               </div>
 
-              <div className="min-w-0 space-y-3 lg:col-span-5">
-                <div className="flex items-center justify-between px-1">
+              <div className="min-w-0 flex flex-col lg:col-span-5 lg:h-full lg:overflow-hidden">
+                <div className="mb-2.5 flex shrink-0 items-center justify-between px-1">
                   <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
                     {listings.length} Active Campus Listings
                   </span>
                   <span className="font-mono text-[11px] text-emerald-700">● Live sync 8s</span>
                 </div>
 
-                {listings.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
-                    <p className="text-sm font-bold text-ink">No listings match your filter</p>
-                    <p className="mt-1 text-xs text-slate-500">
-                      Try expanding your radius or clearing the search keyword.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSearchQ('');
-                        setModeFilter('all');
-                        setCategoryFilter('all');
-                        setRadiusMeters(0);
-                      }}
-                      className="mt-3 rounded-xl bg-lagoon-600 px-4 py-2 text-xs font-bold text-white"
-                    >
-                      Reset Filters
-                    </button>
-                  </div>
-                ) : (
-                  listings.map((l) => (
-                    <ListingCard
-                      key={l.id}
-                      listing={l}
-                      isSelected={selectedListingId === l.id}
-                      onSelect={handleSelectListing}
-                      t={t}
-                    />
-                  ))
-                )}
+                <div className="space-y-3 pb-2 lg:flex-1 lg:overflow-y-auto lg:pr-1.5">
+                  {listings.length === 0 ? (
+                    <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
+                      <p className="text-sm font-bold text-ink">No listings match your filter</p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Try expanding your radius or clearing the search keyword.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchQ('');
+                          setModeFilter('all');
+                          setCategoryFilter('all');
+                          setRadiusMeters(0);
+                        }}
+                        className="mt-3 rounded-xl bg-lagoon-600 px-4 py-2 text-xs font-bold text-white"
+                      >
+                        Reset Filters
+                      </button>
+                    </div>
+                  ) : (
+                    listings.map((l) => (
+                      <ListingCard
+                        key={l.id}
+                        listing={l}
+                        isSelected={selectedListingId === l.id}
+                        onSelect={handleSelectListing}
+                        t={t}
+                      />
+                    ))
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -592,6 +763,10 @@ export default function App() {
             onListingMutated={handleListingMutated}
             onUserUpdate={setUser}
             onToast={showToast}
+            onRequireAuth={() => setAuthOpen(true)}
+            onQuickDemoSeller={handleQuickDemoSeller}
+            externalAction={sellerExternalAction}
+            onClearExternalAction={() => setSellerExternalAction(null)}
             t={t}
           />
         )}
@@ -706,5 +881,52 @@ export default function App() {
         </div>
       )}
     </div>
+  );
+
+  return (
+    <>
+      {mobilePreview ? (
+        <div className="flex min-h-screen w-full flex-col items-center justify-center bg-slate-900 p-4">
+          <div className="mb-3 flex items-center gap-3 rounded-full border border-slate-700 bg-slate-800/90 px-4 py-1.5 text-xs font-bold text-slate-100 shadow-lg">
+            <span>Mobile Preview · 390 × 844</span>
+            <button
+              type="button"
+              onClick={() => setMobilePreview(false)}
+              className="rounded-full bg-teal-600 px-2.5 py-0.5 text-[11px] font-bold text-white hover:bg-teal-500"
+            >
+              Exit
+            </button>
+          </div>
+          <div className="relative h-[844px] max-h-[84vh] w-[390px] max-w-full overflow-hidden rounded-[2.5rem] border-[10px] border-slate-800 bg-canvas shadow-2xl">
+            <iframe
+              title="Vendor2U Mobile Preview (390px)"
+              src={typeof window !== 'undefined' ? window.location.pathname : '/'}
+              className="h-full w-full border-0 bg-canvas"
+            />
+          </div>
+        </div>
+      ) : (
+        shellContent
+      )}
+
+      {ENABLE_PITCH_DEVTOOLS && (
+        <PitchDevTools
+          isOpen={devToolsOpen}
+          onClose={() => setDevToolsOpen(false)}
+          user={user}
+          mobilePreview={mobilePreview}
+          onToggleMobilePreview={() => setMobilePreview((v) => !v)}
+          onResetDemo={handleResetDemo}
+          hamizanBoosted={hamizanBoosted}
+          onToggleHamizanBoost={handleToggleHamizanBoost}
+          onSwitchRole={handleSwitchRole}
+          onJumpAnjung={handleJumpAnjung}
+          onJumpStale={handleJumpStale}
+          onJumpBoost={handleJumpBoost}
+          onJumpGoLive={handleJumpGoLive}
+          busy={devToolsBusy}
+        />
+      )}
+    </>
   );
 }

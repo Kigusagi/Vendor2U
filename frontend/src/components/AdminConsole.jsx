@@ -149,7 +149,7 @@ export default function AdminConsole({ user, onRefresh, onToast, t }) {
                   <div className="text-xs text-rose-700">{rep.reason}</div>
                   {rep.details && (
                     <div className="mt-0.5 text-[11px] text-slate-500">
-                      &quot;{rep.details}&quot; — {rep.reporterName}
+                      &quot;{rep.details}&quot; - {rep.reporterName}
                     </div>
                   )}
                 </div>

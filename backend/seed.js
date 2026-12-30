@@ -117,9 +117,10 @@ export function createInitialData() {
         expiresAt: new Date(now + 3.2 * hr).toISOString(),
         lastUpdatedAt: new Date(now - 3 * min).toISOString(),
         createdAt: new Date(now - 45 * min).toISOString(),
-        boostedUntil: new Date(now + 1.5 * hr).toISOString(),
-        boostTier: 'RM 2 Peak (3h)',
-        imageUrl: 'https://images.unsplash.com/photo-1563805042-7684c019e1cb?auto=format&fit=crop&w=600&q=80',
+        boostedUntil: null,
+        boostTier: null,
+        isSeededDemo: true,
+        imageUrl: '/stalls/mochi-nasilemak.jpg',
         followers: ['u-buyer-1'],
         items: [
           { id: 'itm-lst1-mochi', name: 'Matcha Mochi (box of 3)', price: 6.0, stock: 5, isAvailable: true },
@@ -152,7 +153,8 @@ export function createInitialData() {
         createdAt: new Date(now - 50 * min).toISOString(),
         boostedUntil: null,
         boostTier: null,
-        imageUrl: 'https://images.unsplash.com/photo-1556679343-c7306c1976bc?auto=format&fit=crop&w=600&q=80',
+        isSeededDemo: true,
+        imageUrl: '/stalls/teh-ais-gula-apong.jpg',
         followers: [],
         items: [
           { id: 'itm-lst7-teh', name: 'Gula Apong Teh Ais Kaw', price: 4.0, stock: 10, isAvailable: true },
@@ -185,7 +187,8 @@ export function createInitialData() {
         createdAt: new Date(now - 60 * min).toISOString(),
         boostedUntil: null,
         boostTier: null,
-        imageUrl: 'https://images.unsplash.com/photo-1611085583191-a3b181a88401?auto=format&fit=crop&w=600&q=80',
+        isSeededDemo: true,
+        imageUrl: '/stalls/bead-keychains.jpg',
         followers: [],
         items: [
           { id: 'itm-lst8-keychain', name: 'Borneo Bead Keychain', price: 8.0, stock: 1, isAvailable: true },
@@ -218,7 +221,8 @@ export function createInitialData() {
         createdAt: new Date(now - 70 * min).toISOString(),
         boostedUntil: null,
         boostTier: null,
-        imageUrl: 'https://images.unsplash.com/photo-1515823064-d6e0c04616a7?auto=format&fit=crop&w=600&q=80',
+        isSeededDemo: true,
+        imageUrl: '/stalls/iced-matcha-coffee.jpg',
         followers: [],
         items: [
           { id: 'itm-lst2-matcha', name: 'Iced Matcha Latte', price: 4.5, stock: 2, isAvailable: true },
@@ -251,7 +255,9 @@ export function createInitialData() {
         createdAt: new Date(now - 90 * min).toISOString(),
         boostedUntil: null,
         boostTier: null,
-        imageUrl: 'https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=600&q=80',
+        isSeededDemo: true,
+        demoStale: true,
+        imageUrl: '/stalls/takoyaki-corndog.jpg',
         followers: [],
         items: [
           { id: 'itm-lst3-tako', name: 'Takoyaki (6 pcs)', price: 7.0, stock: 12, isAvailable: true },
@@ -287,7 +293,8 @@ export function createInitialData() {
         createdAt: new Date(now - 110 * min).toISOString(),
         boostedUntil: null,
         boostTier: null,
-        imageUrl: 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?auto=format&fit=crop&w=600&q=80',
+        isSeededDemo: true,
+        imageUrl: '/stalls/ramen-crispy-chicken.jpg',
         followers: ['u-buyer-1'],
         items: [
           { id: 'itm-lst4-ramen', name: 'Spicy Korean Ramen Bowl', price: 8.0, stock: 0, isAvailable: false },
@@ -320,7 +327,8 @@ export function createInitialData() {
         createdAt: new Date(now - 2 * 24 * hr).toISOString(),
         boostedUntil: null,
         boostTier: null,
-        imageUrl: 'https://images.unsplash.com/photo-1590874103328-eac38a683ce7?auto=format&fit=crop&w=600&q=80',
+        isSeededDemo: true,
+        imageUrl: '/stalls/bead-keychains.jpg',
         followers: [],
         items: [
           { id: 'itm-lst5-lanyard', name: 'Beaded Student ID Lanyard', price: 12.0, stock: 8, isAvailable: true },
@@ -353,7 +361,8 @@ export function createInitialData() {
         createdAt: new Date(now - 3 * 24 * hr).toISOString(),
         boostedUntil: null,
         boostTier: null,
-        imageUrl: 'https://images.unsplash.com/photo-1587145820266-a5951ee6f620?auto=format&fit=crop&w=600&q=80',
+        isSeededDemo: true,
+        imageUrl: '/stalls/calculator-notes.jpg',
         followers: [],
         items: [
           { id: 'itm-lst6-calc', name: 'Casio fx-570EX Calculator', price: 48.0, stock: 1, isAvailable: true }
@@ -385,7 +394,8 @@ export function createInitialData() {
         createdAt: new Date(now - 4 * hr).toISOString(),
         boostedUntil: null,
         boostTier: null,
-        imageUrl: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=600&q=80',
+        isSeededDemo: true,
+        imageUrl: '/stalls/kuih-cincin-amplang.jpg',
         followers: [],
         items: [
           { id: 'itm-lst9-kuih', name: 'Kuih Cincin Pack', price: 5.0, stock: 7, isAvailable: true },
@@ -397,6 +407,41 @@ export function createInitialData() {
           updatedAt: new Date(now - 20 * min).toISOString(),
           updatedBy: 'u-admin-1'
         })
+      },
+      {
+        id: 'lst-10',
+        sellerId: 'u-seller-3',
+        sellerName: 'Farid Kitchenette',
+        sellerPhone: '+60198817263',
+        sellerWhatsapp: '60198817263',
+        sellerHandle: '@farid_kopi',
+        mode: 'live',
+        category: 'Food Stall',
+        title: 'Ayam Gunting & Jagung Cheese Tarik',
+        description:
+          'Hot crispy Malaysian Ayam Gunting (spicy/original) and stretchy Jagung Cheese Tarik cups - added from UMS waitlist requests!',
+        price: 6.0,
+        status: 'Active',
+        locationName: 'Kolej Kediaman AB Walkway',
+        landmarkId: 'kkab',
+        lat: 6.0402,
+        lng: 116.1149,
+        operatingHours: '12:00 PM – 5:00 PM',
+        locationNotes: 'Red canopy tent facing KKAB bus stop.',
+        durationMinutes: 240,
+        expiresAt: new Date(now + 3.5 * hr).toISOString(),
+        lastUpdatedAt: new Date(now - 4 * min).toISOString(),
+        createdAt: new Date(now - 30 * min).toISOString(),
+        boostedUntil: null,
+        boostTier: null,
+        isSeededDemo: true,
+        imageUrl: '/stalls/ayam-gunting-jagung.jpg',
+        followers: ['u-buyer-1'],
+        items: [
+          { id: 'itm-lst10-ayam', name: 'Ayam Gunting Crispy (Spicy/Ori)', price: 7.0, stock: 9, isAvailable: true },
+          { id: 'itm-lst10-jagung', name: 'Jagung Cheese Tarik Cup', price: 6.0, stock: 6, isAvailable: true }
+        ],
+        moderation: defaultModeration({ updatedAt: new Date(now - 4 * min).toISOString() })
       }
     ],
     reservations: [

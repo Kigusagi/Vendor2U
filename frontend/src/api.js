@@ -109,5 +109,7 @@ export const api = {
 
   getNotifications: () => request('/notifications'),
   markAllNotificationsRead: () => request('/notifications/read-all', { method: 'POST' }),
-  resetDemo: () => request('/demo/reset', { method: 'POST' })
+  resetDemo: () => request('/demo/reset', { method: 'POST' }),
+  toggleDemoBoost: (listingId = 'lst-1') =>
+    request('/demo/toggle-boost', { method: 'POST', body: JSON.stringify({ listingId }) })
 };

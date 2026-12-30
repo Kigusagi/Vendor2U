@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Radio,
   Sparkles,
@@ -34,6 +34,10 @@ export default function SellerDashboard({
   onListingMutated,
   onUserUpdate,
   onToast,
+  onRequireAuth,
+  onQuickDemoSeller,
+  externalAction,
+  onClearExternalAction,
   t
 }) {
   const [showForm, setShowForm] = useState(null); // null | 'live' | 'passive' | 'edit'
@@ -75,13 +79,90 @@ export default function SellerDashboard({
     }
   };
 
+  // Support Pitch DevTools quick-jump actions (open boost modal / open go-live form)
+  useEffect(() => {
+    if (!externalAction || !user || user.role === 'buyer') return;
+    if (externalAction.type === 'open-boost') {
+      const target =
+        listings.find((l) => l.id === externalAction.listingId && l.sellerId === user.id) ||
+        listings.find((l) => l.sellerId === user.id && l.mode === 'live') ||
+        listings.find((l) => l.sellerId === user.id);
+      if (target) {
+        setBoostTarget(target);
+      } else {
+        onToast('No active stall found to boost yet.', 'error');
+      }
+      onClearExternalAction?.();
+    } else if (externalAction.type === 'open-go-live') {
+      const defaultLm = landmarks.find((lm) => lm.id === 'anjung') || landmarks[0];
+      setShowForm('live');
+      setEditingId(null);
+      setTitle('');
+      setDescription('');
+      setCategory('Food Stall');
+      setLandmarkId(defaultLm?.id || 'anjung');
+      setLat(defaultLm?.lat ?? 6.0372);
+      setLng(defaultLm?.lng ?? 116.1173);
+      setLocationName(defaultLm ? `${t?.nearPrefix || 'Near'} ${defaultLm.short}` : 'UMS Campus');
+      setLocationNotes('');
+      setOperatingHours('12:00 PM – 3:30 PM');
+      setDurationMinutes(180);
+      setImageUrl('');
+      setPhotoIndex(-1);
+      setPhotoError(false);
+      setLastRowHint('');
+      setDraftItems([{ name: '', price: '5.00', stock: '10' }]);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      onClearExternalAction?.();
+    }
+  }, [externalAction, user, listings, landmarks, onClearExternalAction, onToast, t]);
+
+  const handleQuickStock = async (listingId, stockStatus) => {
+    try {
+      const res = await api.updateStock(listingId, stockStatus);
+      onToast(`Stock updated to ${stockStatus} - live on Discover!`);
+      notifyMutated(res.listing);
+    } catch (err) {
+      onToast(err.message, 'error');
+    }
+  };
+
   if (!user) {
     return (
-      <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center">
-        <h3 className="text-base font-bold text-ink">Sign in to access Seller Studio</h3>
-        <p className="mt-1 text-xs text-slate-500">
-          List for free with 0% commission and no SSM registration required.
+      <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+        <img
+          src="/dango-mascot.png"
+          alt="Vendor2U Dango Mascot"
+          className="mx-auto mb-3 h-16 w-16 rounded-2xl bg-amber-50/70 p-1.5 object-contain shadow-sm ring-1 ring-slate-200/80"
+        />
+        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+          0% Commission · No SSM Required
+        </span>
+        <h3 className="mt-2 text-lg font-extrabold text-ink">Try Seller Studio in 1 Click</h3>
+        <p className="mx-auto mt-1 max-w-md text-xs text-slate-500">
+          Jump straight into Hamizan&apos;s Anjung Siswa stall to test 1-tap stock updates, Peak-Boost priority pins, and live map sync.
         </p>
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+          {onQuickDemoSeller && (
+            <button
+              type="button"
+              onClick={onQuickDemoSeller}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700"
+            >
+              <Sparkles className="h-4 w-4" />
+              1-Click Try Seller Demo (Hamizan)
+            </button>
+          )}
+          {onRequireAuth && (
+            <button
+              type="button"
+              onClick={onRequireAuth}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50"
+            >
+              Sign In / Register
+            </button>
+          )}
+        </div>
       </div>
     );
   }
@@ -389,7 +470,7 @@ export default function SellerDashboard({
           <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
             0% Commission · No SSM Required
           </span>
-          <h2 className="mt-1 text-xl font-extrabold text-ink">Seller Studio — {user.name}</h2>
+          <h2 className="mt-1 text-xl font-extrabold text-ink">Seller Studio - {user.name}</h2>
           <p className="text-xs text-slate-500">
             Manage itemised stalls, update per-item stock in real time, and handle pre-orders.
           </p>
@@ -853,6 +934,36 @@ export default function SellerDashboard({
                       </div>
                     )}
 
+                    {/* Prominent 1-Tap Quick Stock Toggle Bar (Demo-friendly!) */}
+                    {l.mode === 'live' && !isSuspended && (
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                          1-Tap Stock
+                        </span>
+                        <div className="flex flex-1 justify-end gap-1">
+                          {[
+                            { value: 'Available', active: 'bg-emerald-600 text-white shadow-sm', idle: 'bg-white text-emerald-700 border-emerald-200 hover:bg-emerald-50' },
+                            { value: 'Low Stock', active: 'bg-amber-500 text-ink shadow-sm', idle: 'bg-white text-amber-700 border-amber-200 hover:bg-amber-50' },
+                            { value: 'Sold Out', active: 'bg-rose-600 text-white shadow-sm', idle: 'bg-white text-rose-700 border-rose-200 hover:bg-rose-50' }
+                          ].map((opt) => {
+                            const isActive = l.stockStatus === opt.value;
+                            return (
+                              <button
+                                key={opt.value}
+                                type="button"
+                                onClick={() => handleQuickStock(l.id, opt.value)}
+                                className={`rounded-lg border px-2.5 py-1 text-[10px] font-extrabold transition ${
+                                  isActive ? `${opt.active} border-transparent` : opt.idle
+                                }`}
+                              >
+                                {opt.value}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
                     {/* Mode-Aware Item Editor (FR-ITEM-12, UI-28) */}
                     {isPassiveSingleView ? (
                       <div className="mt-3 space-y-2 rounded-xl border border-slate-100 bg-slate-50/80 p-3">
@@ -1058,15 +1169,23 @@ export default function SellerDashboard({
                   {/* Controls */}
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
                     <div className="flex flex-wrap gap-1.5">
-                      {!l.isBoosted && !isSuspended && (
+                      {l.mode === 'live' && !isSuspended ? (
                         <button
                           type="button"
                           onClick={() => setBoostTarget(l)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-200"
+                          className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                            l.isBoosted
+                              ? 'border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                              : 'bg-amber-100 text-amber-900 hover:bg-amber-200'
+                          }`}
                         >
-                          <Sparkles className="h-3 w-3" /> Boost RM 1–2
+                          <Sparkles className="h-3 w-3" /> {l.isBoosted ? 'Manage Boost' : 'Boost RM 1–2'}
                         </button>
-                      )}
+                      ) : l.mode === 'passive' ? (
+                        <span className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-indigo-700">
+                          Free Forever · 0% Commission
+                        </span>
+                      ) : null}
                       {l.mode === 'live' && !isSuspended && (
                         <button
                           type="button"
